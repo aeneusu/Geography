@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>世界地理アトラス</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--ink:#172638;--muted:#64748b;--line:#dce4ec;--paper:#f5f8fb;--blue:#2366a8;--soft:#eaf2fa}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif}
+header{padding:16px 20px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:20px;margin:0;letter-spacing:.03em}header p{margin:4px 0 0;color:var(--muted);font-size:12px}
+main{max-width:1440px;margin:auto;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px}
+.map-wrap{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;min-height:600px;display:flex;flex-direction:column}
+.toolbar{padding:11px;display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+input,select,button{font:inherit;border:1px solid var(--line);border-radius:9px;padding:9px 11px;background:#fff;color:var(--ink);min-height:40px}
+input{flex:1;min-width:160px}button{cursor:pointer}button.primary{background:var(--blue);border-color:var(--blue);color:white}button.active{background:var(--soft);border-color:#8eb4d8;color:#174d7c}
+#map{height:570px;min-height:430px;flex:1}
+.side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:15px}
+.panel h2{font-size:16px;margin:0 0 10px}.eyebrow{font-size:11px;color:var(--blue);font-weight:700;letter-spacing:.08em}
+#detail h3{font-size:20px;margin:5px 0 3px}#detail .sub{font-size:12px;color:var(--muted);margin:0 0 12px}
+.tag{display:inline-block;background:var(--soft);color:#245b8b;border-radius:20px;padding:4px 8px;font-size:11px;margin:0 4px 5px 0}
+dl{margin:10px 0 0}dt{font-size:12px;color:var(--muted);margin-top:10px}dd{margin:3px 0 0;font-size:13px;line-height:1.65}
+.item-list{display:grid;gap:6px;max-height:210px;overflow:auto}.item{width:100%;text-align:left;display:flex;justify-content:space-between;gap:8px;align-items:center}.item small{color:var(--muted)}
+.note{font-size:11px;line-height:1.6;color:var(--muted)}
+.quiz-question{font-weight:650;line-height:1.6;margin:8px 0 12px}.answers{display:grid;gap:7px}.answers button{text-align:left}.feedback{font-size:13px;line-height:1.6;margin-top:9px;min-height:38px}
+.legend{display:flex;gap:8px;flex-wrap:wrap;padding:8px 12px;font-size:11px;color:var(--muted);border-top:1px solid var(--line)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+@media(max-width:900px){main{grid-template-columns:1fr}.map-wrap{min-height:480px}#map{height:460px}.side{display:grid;grid-template-columns:1fr 1fr}#detail{grid-column:1/-1}}
+@media(max-width:560px){main{padding:8px;gap:8px}.side{display:flex}.map-wrap{min-height:420px}#map{height:400px}header{padding:12px}h1{font-size:18px}}
+</style>
+</head>
+<body>
+<header><div><h1>世界地理アトラス</h1><p>地図で位置をつかみ、地域の特徴と入試知識をつなげる。</p></div><span class="tag">試作版 0.1</span></header>
+<main>
+<section class="map-wrap">
+ <div class="toolbar">
+  <input id="search" type="search" placeholder="地名・特徴で検索（例：淮河、稲作）" aria-label="地名や特徴を検索">
+  <select id="category" aria-label="カテゴリー">
+   <option value="all">すべてのカテゴリー</option><option value="river">河川</option><option value="mountain">山脈・山地</option><option value="special">特殊地形</option><option value="climate">気候・農業</option><option value="plate">プレート</option>
+  </select>
+  <button id="labels" class="active" type="button">地名表示 ON</button>
+  <button id="reset" type="button">世界全体</button>
+ </div>
+ <div id="map" role="application" aria-label="操作できる世界地図"></div>
+ <div class="legend"><span><i class="dot" style="background:#2774b8"></i>河川</span><span><i class="dot" style="background:#a56a32"></i>山脈</span><span><i class="dot" style="background:#24977d"></i>特殊地形</span><span><i class="dot" style="background:#8a62b3"></i>気候・農業</span><span>※点は位置の目安。河川・山脈などの全範囲を示す線ではありません。</span></div>
+</section>
+<aside class="side">
+ <section class="panel" id="detail" aria-live="polite">
+  <div class="eyebrow">地名図鑑</div><h3>地図上の地点を選択</h3><p class="sub">マーカーまたは一覧から地名を選ぶと、特徴と受験ポイントが表示される。</p>
+  <p class="note">地名ごとに「どこにあるか」だけでなく、「なぜ重要か」「何と関連するか」まで確認できる設計。</p>
+ </section>
+ <section class="panel"><h2>地名リスト</h2><div id="list" class="item-list"></div></section>
+ <section class="panel">
+  <div class="eyebrow">確認テスト</div><h2>地図クイズ</h2>
+  <div id="quizQuestion" class="quiz-question">「クイズ開始」を押すと、地図上の位置を問う問題が出る。</div>
+  <div id="answers" class="answers"></div><div id="feedback" class="feedback" aria-live="polite"></div>
+  <button id="next" class="primary" type="button">クイズ開始</button>
+ </section>
+ <section class="panel"><h2>この試作版について</h2><p class="note">現在は学習体験の土台とサンプル地名を収録。マーカーは代表地点・概略位置であり、正確な河川線や山脈の範囲ではない。今後、出典を確認した地理データをカテゴリー別に追加していく。</p></section>
+</aside>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const places = [
+{id:"huai",name:"淮河（ホワイ川）",category:"river",lat:33.7,lng:117.4,region:"中国東部",summary:"黄河と長江の間を流れる河川。",features:"華北と華中の移行帯を考える目安となる。降水量・気温・農業の地域差が連続的に変化する地域で、境界線を一本引けば完全に分かれるというわけではない。",exam:"淮河以北では小麦、以南では稲作が相対的に卓越するという大まかな分布の目安として頻出。『稲作の限界』と単純化せず、気候・水条件の移行帯として理解する。",related:["黄河","長江","華北","華中","小麦","稲作"],importance:"高"},
+{id:"huanghe",name:"黄河",category:"river",lat:36.1,lng:109.2,region:"中国北部",summary:"黄土高原を流れ、渤海へ注ぐ大河。",features:"黄土を多く含むため土砂の運搬量が大きく、下流では天井川が形成されてきた。",exam:"黄土高原・黄河文明・華北の畑作と関連付ける。",related:["淮河","黄土高原","華北"],importance:"高"},
+{id:"yangtze",name:"長江",category:"river",lat:30.6,lng:111.5,region:"中国中部〜東部",summary:"中国最長の河川で、東シナ海へ注ぐ。",features:"流域には稲作が盛んな地域が広がり、下流域にはデルタが発達する。",exam:"中国の南北差、稲作、長江デルタの工業・人口集積と関連付ける。",related:["淮河","黄河","長江デルタ"],importance:"高"},
+{id:"nile",name:"ナイル川",category:"river",lat:25.3,lng:32.8,region:"北東アフリカ",summary:"サハラ砂漠を北流し、地中海へ注ぐ河川。",features:"乾燥地域を流れ、流域の水資源と農業を支える。河口にはデルタが形成されている。",exam:"乾燥気候・灌漑農業・アスワンハイダム・ナイルデルタをセットで覚える。",related:["サハラ砂漠","ナイルデルタ","アスワンハイダム"],importance:"高"},
+{id:"amazon",name:"アマゾン川",category:"river",lat:-3.4,lng:-60.0,region:"南アメリカ北部",summary:"世界最大級の流域面積をもつ河川。",features:"熱帯雨林地域を流れ、広大な流域を形成する。",exam:"赤道付近の熱帯雨林気候Af、流域の森林・開発問題と関連付ける。",related:["アマゾン盆地","セルバ","熱帯雨林"],importance:"高"},
+{id:"andes",name:"アンデス山脈",category:"mountain",lat:-15.5,lng:-70.5,region:"南アメリカ西部",summary:"南アメリカ大陸西岸に沿って連なる大山脈。",features:"ナスカプレートが南アメリカプレートの下に沈み込む地域に形成された。",exam:"環太平洋造山帯・地震・火山・高山気候・鉱産資源と関連付ける。",related:["ナスカプレート","南アメリカプレート","環太平洋造山帯"],importance:"高"},
+{id:"himalaya",name:"ヒマラヤ山脈",category:"mountain",lat:28.0,lng:86.9,region:"南アジア",summary:"インド亜大陸北縁に連なる高山脈。",features:"インドプレートとユーラシアプレートの衝突によって形成された。",exam:"大陸プレート同士の衝突、アルプス・ヒマラヤ造山帯、モンスーンへの影響と関連付ける。",related:["インドプレート","ユーラシアプレート","チベット高原"],importance:"高"},
+{id:"norway",name:"ノルウェー西岸のフィヨルド",category:"special",lat:61.0,lng:6.5,region:"北ヨーロッパ・ノルウェー",summary:"氷河によって削られたU字谷に海水が入り込んだ地形。",features:"氷食谷が沈水してできた、細長く深い湾が見られる。",exam:"フィヨルド＝氷河地形。リアス海岸（沈水したV字谷）と区別する。",related:["氷河","U字谷","リアス海岸"],importance:"高"},
+{id:"thames",name:"テムズ川河口",category:"special",lat:51.5,lng:0.7,region:"イギリス南東部",summary:"ロンドン付近から北海へ向かう河口部。",features:"潮汐の影響を受ける河口で、エスチュアリ（三角江）の代表例として扱われる。",exam:"エスチュアリ＝ラッパ状に広がる河口。港湾立地と関連付ける。",related:["ロンドン","北海","三角江"],importance:"中"},
+{id:"niledelta",name:"ナイルデルタ",category:"special",lat:31.1,lng:31.3,region:"エジプト北部",summary:"ナイル川が地中海に注ぐ河口に形成された三角州。",features:"河川が運んだ土砂が河口付近に堆積して形成された低平な地形。",exam:"デルタ＝河川の堆積地形。エスチュアリと形成過程を対比する。",related:["ナイル川","地中海","エスチュアリ"],importance:"高"},
+{id:"sahel",name:"サヘル",category:"climate",lat:14.5,lng:0.0,region:"アフリカ・サハラ南縁",summary:"サハラ砂漠とサバナ地域の間に広がる半乾燥地域。",features:"降水量が少なく年々の変動も大きい。干ばつや砂漠化、牧畜・農業への影響が問題となる。",exam:"砂漠化・降水量の変動・人口圧力・過放牧を関連付ける。",related:["サハラ砂漠","サバナ気候","砂漠化"],importance:"高"},
+{id:"platepacific",name:"環太平洋のプレート境界",category:"plate",lat:10,lng:150,region:"太平洋周辺",summary:"太平洋を取り巻くプレート境界の総称的な学習ポイント。",features:"海洋プレートの沈み込みが多く、海溝・火山弧・地震活動が帯状に分布する。",exam:"世界の地震・火山分布とプレート境界を重ねて理解する。ここは境界線そのものではなく、広域の代表地点。",related:["日本海溝","アンデス山脈","環太平洋造山帯"],importance:"高"}
+];
+const colors={river:"#2774b8",mountain:"#a56a32",special:"#24977d",climate:"#8a62b3",plate:"#c04d62"};
+const map=L.map('map',{worldCopyJump:true}).setView([22,15],2);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:9,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+let markers=[],selected=null,showLabels=true,currentQuiz=null;
+function markerIcon(color){return L.divIcon({className:'',html:`<div style="width:14px;height:14px;border:2px solid white;border-radius:50%;background:${color};box-shadow:0 1px 5px #3338"></div>`,iconSize:[14,14],iconAnchor:[7,7]});}
+function filtered(){const q=document.getElementById('search').value.trim().toLowerCase(),c=document.getElementById('category').value;return places.filter(p=>(c==='all'||p.category===c)&&(!q||[p.name,p.region,p.summary,p.features,p.exam,...p.related].join(' ').toLowerCase().includes(q)));}
+function render(){markers.forEach(m=>map.removeLayer(m));markers=[];const rows=filtered();rows.forEach(p=>{const m=L.marker([p.lat,p.lng],{icon:markerIcon(colors[p.category])}).addTo(map);m.bindTooltip(p.name,{permanent:showLabels,direction:'top',offset:[0,-7]});m.on('click',()=>showDetail(p));markers.push(m);});document.getElementById('list').innerHTML=rows.map(p=>`<button class="item" data-id="${p.id}"><span>${p.name}<br><small>${p.region}</small></span><span class="tag">${p.importance==='高'?'重要':p.importance}</span></button>`).join('')||'<p class="note">該当する地名がない。</p>';document.querySelectorAll('.item').forEach(b=>b.addEventListener('click',()=>{const p=places.find(x=>x.id===b.dataset.id);showDetail(p);map.setView([p.lat,p.lng],Math.max(map.getZoom(),4));}));}
+function showDetail(p){selected=p;document.getElementById('detail').innerHTML=`<div class="eyebrow">地名図鑑 / ${p.category==='river'?'河川':p.category==='mountain'?'山脈・山地':p.category==='special'?'特殊地形':p.category==='climate'?'気候・農業':'プレート'}</div><h3>${p.name}</h3><p class="sub">${p.region} ・ 重要度：${p.importance}</p><p>${p.summary}</p><dl><dt>地理的特徴</dt><dd>${p.features}</dd><dt>受験重要ポイント</dt><dd>${p.exam}</dd><dt>関連する地名・知識</dt><dd>${p.related.map(x=>`<span class="tag">${x}</span>`).join('')}</dd></dl>`;}
+document.getElementById('search').addEventListener('input',render);document.getElementById('category').addEventListener('change',render);
+document.getElementById('labels').addEventListener('click',e=>{showLabels=!showLabels;e.target.textContent=`地名表示 ${showLabels?'ON':'OFF'}`;e.target.classList.toggle('active',showLabels);render();});
+document.getElementById('reset').addEventListener('click',()=>map.setView([22,15],2));
+function startQuiz(){const p=places[Math.floor(Math.random()*places.length)];currentQuiz=p;document.getElementById('quizQuestion').textContent=`「${p.name}」の位置を地図上で確認しよう。正しい説明はどれ？`;const wrong=places.filter(x=>x.id!==p.id).sort(()=>Math.random()-.5).slice(0,3);const opts=[p,...wrong].sort(()=>Math.random()-.5);document.getElementById('answers').innerHTML=opts.map(x=>`<button type="button" data-id="${x.id}">${x.summary}</button>`).join('');document.getElementById('feedback').textContent='';document.querySelectorAll('#answers button').forEach(b=>b.addEventListener('click',()=>{const ok=b.dataset.id===p.id;document.getElementById('feedback').textContent=ok?'正解。地図上の位置も確認しよう。':'不正解。正しい地名は「'+p.name+'」。解説を読んで位置を確認しよう。';showDetail(p);map.setView([p.lat,p.lng],Math.max(map.getZoom(),4));}));}
+document.getElementById('next').addEventListener('click',startQuiz);
+render();
+</script>
+</body></html>
